@@ -1,0 +1,66 @@
+modules:
+  jira:globalPage:
+    - key: jira-space-calendar-and-sync
+      resource: main
+      resolver:
+        function: settings
+      render: native
+      title: Jira Space Calendar and Sync
+      layout: basic
+  trigger:
+    - key: jira-sync-changes
+      function: jira-events
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+        - avi:jira:deleted:issue
+        - avi:jira-software:started:sprint
+        - avi:jira-software:closed:sprint
+        - avi:jira-software:deleted:sprint
+  scheduledTrigger:
+    - key: daily-sync
+      function: daily
+      interval: day
+  webtrigger:
+    - key: google-oauth-callback
+      function: callback
+      urlFormat: v2
+      response:
+        type: dynamic
+  consumer:
+    - key: google-sync-consumer
+      queue: googleCalendarSync
+      function: worker
+  function:
+    - key: settings
+      handler: index.handler
+    - key: jira-events
+      handler: index.jiraEvent
+    - key: daily
+      handler: index.daily
+      timeoutSeconds: 300
+    - key: callback
+      handler: index.googleCallback
+    - key: worker
+      handler: index.worker
+      timeoutSeconds: 300
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    read:jira-work:
+      allowImpersonation: true
+    storage:app: {}
+  external:
+    fetch:
+      backend:
+        - address: https://oauth2.googleapis.com
+        - address: https://openidconnect.googleapis.com
+        - address: https://www.googleapis.com
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/e9b1beda-7ec5-481a-b953-016c878ca752
