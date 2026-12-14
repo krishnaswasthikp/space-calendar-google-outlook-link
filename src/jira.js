@@ -89,7 +89,7 @@ export async function getFields() {
 
 
 function issueFields(fields, includeDescription) {
-  const names = ['summary', 'assignee', 'duedate', fields.start, fields.sprint];
+  const names = ['summary', 'project', 'assignee', 'duedate', fields.start, fields.sprint];
   if (includeDescription) names.push('description');
   return names;
 }
@@ -173,6 +173,7 @@ export async function viewCalendar(accountId, range) {
     events.push({
       key: issue.key,
       summary: issue.fields.summary || issue.key,
+      project: issue.fields.project?.name || '',
       sprint: sprintName(issue.fields[fields.sprint]),
       ...dates,
     });

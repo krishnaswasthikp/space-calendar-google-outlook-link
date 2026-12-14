@@ -1,20 +1,35 @@
 import { InvocationError, InvocationErrorCode, Queue } from '@forge/events';
 import { kvs } from '@forge/kvs';
-import { hash, issuePrefix, scan, userKey } from './store.js';
+import {
+  hash,
+  issuePrefix,
+  msIssuePrefix,
+  msUserKey,
+  scan,
+  userKey,
+} from './store.js';
 import { getAssignee } from './jira.js';
 
-const queue = new Queue({ key: 'googleCalendarSync' });
+const googleQueue = new Queue({ key: 'googleCalendarSync' });
+const outlookQueue = new Queue({ key: 'outlookCalendarSync' });
 
 export function enqueue(jobs) {
-  return queue.push(jobs.map(body => ({
+  return googleQueue.push(jobs.map(body => ({
     body,
     concurrency: { key: 'google-sync-' + hash(body.accountId), limit: 1 },
   })));
 }
 
+export function enqueueOutlook(jobs) {
+  return outlookQueue.push(jobs.map(body => ({
+    body,
+    concurrency: { key: 'outlook-sync-' + hash(body.accountId), limit: 1 },
+  })));
+}
+
 export function retry(error, count = 0) {
   const rateLimited = error.status === 429 ||
-    ['rateLimitExceeded', 'userRateLimitExceeded'].includes(error.reason);
+    ['rateLimitExceeded', 'userRateLimitExceeded', 'ApplicationThrottled'].includes(error.reason);
   if (count >= 5 || (error.status >= 400 && error.status < 500 && !rateLimited)) return;
   return new InvocationError({
     retryAfter: Math.min(900, 20 * (2 ** count)) + (count < 5 ? Math.floor(Math.random() * 10) : 0),
@@ -25,16 +40,27 @@ export function retry(error, count = 0) {
 }
 
 export async function enqueueAll() {
-  let batch = [];
+  let googleBatch = [];
   for await (const { value } of scan('user:')) {
     if (value.status !== 'connected') continue;
-    batch.push({ kind: 'full', accountId: value.accountId });
-    if (batch.length === 50) {
-      await enqueue(batch);
-      batch = [];
+    googleBatch.push({ kind: 'full', accountId: value.accountId });
+    if (googleBatch.length === 50) {
+      await enqueue(googleBatch);
+      googleBatch = [];
     }
   }
-  if (batch.length) await enqueue(batch);
+  if (googleBatch.length) await enqueue(googleBatch);
+
+  let outlookBatch = [];
+  for await (const { value } of scan('ms-user:')) {
+    if (value.status !== 'connected') continue;
+    outlookBatch.push({ kind: 'full', accountId: value.accountId });
+    if (outlookBatch.length === 50) {
+      await enqueueOutlook(outlookBatch);
+      outlookBatch = [];
+    }
+  }
+  if (outlookBatch.length) await enqueueOutlook(outlookBatch);
 }
 
 export async function jiraEvent(event) {
@@ -48,7 +74,6 @@ export async function jiraEvent(event) {
   const deleted = event.eventType === 'avi:jira:deleted:issue';
   const candidates = new Set();
 
-  // Jira's updated event supplies the previous assignee on reassignment.
   for (const change of event.changelog?.items || []) {
     if (change.fieldId === 'assignee' || change.field === 'assignee') {
       if (change.from) candidates.add(change.from);
@@ -56,19 +81,31 @@ export async function jiraEvent(event) {
     }
   }
   for await (const { value } of scan(issuePrefix(issueId))) candidates.add(value.accountId);
+  for await (const { value } of scan(msIssuePrefix(issueId))) candidates.add(value.accountId);
+
   const payloadAssignee = event.issue.fields?.assignee?.accountId;
   if (payloadAssignee) candidates.add(payloadAssignee);
 
-  // The app only reads the assignee here. The worker checks issue visibility as
-  // the individual Jira user before sending issue details to Google.
   if (!deleted) {
     const assignee = await getAssignee(issueId);
     if (assignee) candidates.add(assignee);
   }
-  const accounts = await Promise.all([...candidates].map(id => kvs.get(userKey(id))));
-  const jobs = accounts.filter(user => user?.status === 'connected')
+
+  const candidateIds = [...candidates];
+
+  // Queue Google updates
+  const googleAccounts = await Promise.all(candidateIds.map(id => kvs.get(userKey(id))));
+  const googleJobs = googleAccounts
+    .filter(user => user?.status === 'connected')
     .map(user => ({ kind: 'issue', accountId: user.accountId, issueId, deleted }));
-  for (let i = 0; i < jobs.length; i += 50) await enqueue(jobs.slice(i, i + 50));
+  for (let i = 0; i < googleJobs.length; i += 50) await enqueue(googleJobs.slice(i, i + 50));
+
+  // Queue Outlook updates
+  const outlookAccounts = await Promise.all(candidateIds.map(id => kvs.get(msUserKey(id))));
+  const outlookJobs = outlookAccounts
+    .filter(user => user?.status === 'connected')
+    .map(user => ({ kind: 'issue', accountId: user.accountId, issueId, deleted }));
+  for (let i = 0; i < outlookJobs.length; i += 50) await enqueueOutlook(outlookJobs.slice(i, i + 50));
 }
 
 export async function daily() {

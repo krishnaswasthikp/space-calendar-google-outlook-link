@@ -100,7 +100,7 @@ export async function* managedEvents(token, calendarId, includeDescription) {
   do {
     const query = new URLSearchParams({
       privateExtendedProperty: 'jiraSync=1', maxResults: '250',
-      fields: 'nextPageToken,items(id,status,summary,start,end,extendedProperties' +
+      fields: 'nextPageToken,items(id,status,summary,colorId,start,end,extendedProperties' +
         (includeDescription ? ',description)' : ')'),
     });
     if (pageToken) query.set('pageToken', pageToken);

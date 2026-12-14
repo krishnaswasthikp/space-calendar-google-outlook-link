@@ -2,6 +2,7 @@ import React from 'react';
 import ForgeReconciler, { Box, Heading, Stack, Tab, TabList, TabPanel, Tabs, xcss } from '@forge/react';
 import CalendarPage from './CalendarPage.jsx';
 import GoogleSettings from './GoogleSettings.jsx';
+import OutlookSettings from './OutlookSettings.jsx';
 
 const gutter = xcss({ paddingInline: 'space.300', paddingBlock: 'space.300' });
 const content = xcss({ width: '100%', maxWidth: '1480px' });
@@ -18,9 +19,11 @@ function App() {
               <TabList>
                 <Tab>Jira calendar</Tab>
                 <Tab>Google sync</Tab>
+                <Tab>Outlook sync</Tab>
               </TabList>
               <TabPanel><Box xcss={panel}><CalendarPage /></Box></TabPanel>
               <TabPanel><Box xcss={panel}><GoogleSettings /></Box></TabPanel>
+              <TabPanel><Box xcss={panel}><OutlookSettings /></Box></TabPanel>
             </Tabs>
           </Stack>
         </Box>
@@ -30,4 +33,3 @@ function App() {
 }
 
 ForgeReconciler.render(<React.StrictMode><App /></React.StrictMode>);
-

@@ -1,3 +1,17 @@
+import { sprintName } from './calendar-model.mjs';
+
+const GOOGLE_EVENT_COLORS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
+
+export function sprintColorIndex(sprint, paletteSize) {
+  const label = String(sprint || '').trim();
+  if (!label) return 0;
+  let hash = 0;
+  for (let i = 0; i < label.length; i += 1) {
+    hash = (hash * 31 + label.charCodeAt(i)) >>> 0;
+  }
+  return hash % paletteSize;
+}
+
 export function isDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T00:00:00Z');
@@ -45,27 +59,49 @@ export function calendarEvent(issue, fields, accountId, today, manual = false) {
   const active = sprints.some(sprint => String(sprint?.state).toLowerCase() === 'active');
   if (!manual && !active) return null;
 
+  const project = String(data.project?.name || '').trim();
+  const sprint = sprintName(data[fields.sprint]);
+  const colorId = GOOGLE_EVENT_COLORS[sprintColorIndex(sprint, GOOGLE_EVENT_COLORS.length)];
+
+  const metadataLines = [
+    'Jira Issue: ' + issue.key,
+    ...(project ? ['Project: ' + project] : []),
+    ...(sprint ? ['Sprint: ' + sprint] : []),
+    'Start Date: ' + dates.start,
+    'Due Date: ' + dates.due,
+  ];
+
+  if (manual) {
+    const description = descriptionText(data.description);
+    if (description) {
+      metadataLines.push('', description);
+    }
+  }
+
   // Google Calendar uses an exclusive end date for all-day events.
-  const event = {
+  return {
     summary: issue.key + ': ' + (data.summary || issue.key),
+    colorId,
+    description: metadataLines
+      .join('\n')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;'),
     start: { date: dates.start },
     end: { date: shiftDate(dates.due, 1) },
     extendedProperties: {
-      private: { jiraSync: '1', jiraIssueId: String(issue.id) },
+      private: {
+        jiraSync: '1',
+        jiraIssueId: String(issue.id),
+        ...(sprint ? { jiraSprint: sprint } : {}),
+      },
     },
   };
-  if (manual) {
-    // Calendar can render HTML descriptions. Encode the source as plain text.
-    const description = descriptionText(data.description);
-    event.description = [
-      'Jira Issue: ' + issue.key, 'Start Date: ' + dates.start, 'Due Date: ' + dates.due, '', description,
-    ].join('\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-  }
-  return event;
 }
 
 export function matchesEvent(current, desired) {
   return current.summary === desired.summary &&
+    (current.colorId || '') === (desired.colorId || '') &&
     (desired.description === undefined || current.description === desired.description) &&
     current.start?.date === desired.start.date &&
     current.end?.date === desired.end.date &&

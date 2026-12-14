@@ -7,6 +7,14 @@ modules:
       render: native
       title: Jira Space Calendar and Sync
       layout: basic
+  confluence:spacePage:
+    - key: confluence-space-calendar-and-sync
+      resource: main
+      resolver:
+        function: settings
+      render: native
+      title: Jira Space Calendar and Sync
+      route: space-calendar
   trigger:
     - key: jira-sync-changes
       function: jira-events
@@ -27,10 +35,18 @@ modules:
       urlFormat: v2
       response:
         type: dynamic
+    - key: outlook-oauth-callback
+      function: outlook-callback
+      urlFormat: v2
+      response:
+        type: dynamic
   consumer:
     - key: google-sync-consumer
       queue: googleCalendarSync
       function: worker
+    - key: outlook-sync-consumer
+      queue: outlookCalendarSync
+      function: outlook-worker
   function:
     - key: settings
       handler: index.handler
@@ -43,6 +59,11 @@ modules:
       handler: index.googleCallback
     - key: worker
       handler: index.worker
+      timeoutSeconds: 300
+    - key: outlook-callback
+      handler: index.outlookCallback
+    - key: outlook-worker
+      handler: index.outlookWorker
       timeoutSeconds: 300
 resources:
   - key: main
@@ -58,6 +79,8 @@ permissions:
         - address: https://oauth2.googleapis.com
         - address: https://openidconnect.googleapis.com
         - address: https://www.googleapis.com
+        - address: https://login.microsoftonline.com
+        - address: https://graph.microsoft.com
 app:
   runtime:
     name: nodejs24.x

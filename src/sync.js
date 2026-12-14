@@ -96,7 +96,7 @@ async function reconcile(user, token, fields, today) {
 
   const existing = new Map();
   const duplicates = [];
-  for await (const event of managedEvents(token, user.calendarId, user.manual)) {
+  for await (const event of managedEvents(token, user.calendarId, true)) {
     const issueId = event.extendedProperties?.private?.jiraIssueId;
     if (!issueId || event.status === 'cancelled') continue;
     if (existing.has(issueId)) duplicates.push(event.id);

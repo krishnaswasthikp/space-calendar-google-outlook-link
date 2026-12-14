@@ -38,4 +38,6 @@ test('sprint labels support current and legacy Jira fields', () => {
   assert.equal(sprintName([]), 'No Sprint');
   assert.equal(sprintColor('No Sprint'), 'grey');
   assert.equal(sprintColor('Sprint 24'), sprintColor('Sprint 24'));
+  const spectrum = Array.from({ length: 7 }, (_, index) => sprintColor('Sprint ' + (24 + index)));
+  assert.equal(new Set(spectrum).size, 7);
 });
